@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Mini WebGIS Final</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css"/>
+
+    <style>
+        body { font-family: Arial; margin: 10px; }
+
+        #map-container { position: relative; }
+
+        #map { height: 500px; }
+
+        #coords {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            z-index: 1000;
+            padding: 8px;
+            background: white;
+            border-radius: 5px;
+        }
+
+        button, select {
+            margin: 5px;
+            padding: 6px;
+        }
+    </style>
+</head>
+
+<body>
+    <p><b>Nama: Devy Iin Anggraini</b></p>
+	<p><b>NIM : 24/542746/SV/25088</b></p>
+
+    <h2>Mini WebGIS</h2>
+
+    <button id="btnAdd">Add Random Marker</button>
+
+    <hr>
+
+    <select id="colorPicker">
+        <option value="red">Merah</option>
+        <option value="blue">Biru</option>
+        <option value="green">Hijau</option>
+    </select>
+
+    <button id="btnClear">Clear All Markers</button>
+    <button id="btnToggle">Toggle Marker</button>
+    <button id="btnRoute">Buat Rute</button>
+
+    <div id="map-container">
+        <div id="map"></div>
+        <div id="coords">Lat: -, Long: -</div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // INIT MAP
+        let map = L.map('map').setView([-7.7956, 110.3695], 13);
+
+        // BASEMAP
+        let osm = L.tileLayer(
+            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            { attribution: '© OpenStreetMap' }
+        );
+
+        let satellite = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            { attribution: 'Tiles © Esri' }
+        );
+
+        let dark = L.tileLayer(
+            'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+            { attribution: '© Carto' }
+        );
+
+        let topo = L.tileLayer(
+            'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+            { attribution: '© OpenTopoMap' }
+        );
+
+        // default
+        osm.addTo(map);
+
+        // layer control
+        L.control.layers({
+            "OpenStreetMap": osm,
+            "Satellite": satellite,
+            "Dark": dark,
+            "Topographic": topo
+        }).addTo(map);
+
+        // CLASS MARKER
+        class Marker {
+            constructor(lat, lng, color) {
+                this.lat = lat;
+                this.lng = lng;
+
+                this.marker = L.circleMarker([lat, lng], {
+                    radius: 8,
+                    color: color,
+                    fillColor: color,
+                    fillOpacity: 0.8
+                });
+
+                this.marker.bindPopup(`
+                    <b>Marker</b><br>
+                    Lat: ${lat.toFixed(5)}<br>
+                    Lng: ${lng.toFixed(5)}
+                `);
+            }
+
+            addTo(map) { this.marker.addTo(map); }
+            remove(map) { map.removeLayer(this.marker); }
+            show(map) { this.marker.addTo(map); }
+            hide(map) { map.removeLayer(this.marker); }
+        }
+
+        // STORAGE
+        let markers = [];
+        let routeControl = null;
+
+        // ADD RANDOM MARKER
+        document.getElementById("btnAdd").onclick = function() {
+            let color = document.getElementById("colorPicker").value;
+
+            let lat = -7.7956 + (Math.random() - 0.5) * 0.02;
+            let lng = 110.3695 + (Math.random() - 0.5) * 0.02;
+
+            let m = new Marker(lat, lng, color);
+            m.addTo(map);
+
+            markers.push(m);
+        };
+
+        // CLICK TAMBAH MARKER
+        map.on("click", function(e) {
+            let color = document.getElementById("colorPicker").value;
+
+            let m = new Marker(e.latlng.lat, e.latlng.lng, color);
+            m.addTo(map);
+
+            markers.push(m);
+        });
+
+        // CLEAR MARKER
+        document.getElementById("btnClear").onclick = function() {
+            markers.forEach(m => m.remove(map));
+            markers = [];
+
+            if (routeControl) {
+                map.removeControl(routeControl);
+            }
+        };
+
+        // TOGGLE MARKER
+        let visible = true;
+
+        document.getElementById("btnToggle").onclick = function() {
+            visible = !visible;
+
+            markers.forEach(m => {
+                visible ? m.show(map) : m.hide(map);
+            });
+        };
+
+        // ROUTING 
+document.getElementById("btnRoute").onclick = function() {
+
+    if (markers.length < 1) {
+        alert("Tambahkan minimal 1 marker sebagai tujuan!");
+        return;
+    }
+
+    if (routeControl) {
+        map.removeControl(routeControl);
+    }
+
+    // ambil lokasi user (GPS)
+    map.locate({ enableHighAccuracy: true });
+
+    map.once("locationfound", function(e) {
+
+        let userLocation = e.latlng;
+        let tujuan = markers[0].marker.getLatLng(); // marker pertama
+
+        // tampilkan lokasi user
+        L.marker(userLocation)
+            .addTo(map)
+            .bindPopup("Lokasi Anda")
+            .openPopup();
+
+        // buat routing
+        routeControl = L.Routing.control({
+            waypoints: [
+                userLocation,
+                tujuan
+            ],
+            routeWhileDragging: false,
+            show: false
+        }).addTo(map);
+
+        // tampilkan jarak saja
+        routeControl.on("routesfound", function(ev) {
+            let r = ev.routes[0];
+            let jarak = (r.summary.totalDistance / 1000).toFixed(2);
+
+            alert("Jarak dari lokasi Anda ke tujuan: " + jarak + " km");
+        });
+
+    });
+
+    // kalau gagal ambil lokasi
+    map.once("locationerror", function() {
+        alert("Gagal mengambil lokasi. Aktifkan GPS / izinkan lokasi.");
+    });
+
+};
+
+        // KOORDINAT REALTIME
+        map.on("mousemove", function(e) {
+            document.getElementById("coords").innerHTML =
+                "Lat: " + e.latlng.lat.toFixed(5) +
+                " | Lng: " + e.latlng.lng.toFixed(5);
+        });
+    </script>
+</body>
+</html>
